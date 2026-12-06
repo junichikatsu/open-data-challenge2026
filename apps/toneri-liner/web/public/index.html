@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="日暮里・舎人ライナーが止まったとき、いまいる駅から乗れるバス・都電をすぐに示します。" />
+    <title>舎人したみちナビ</title>
+    <!--
+      ★ ?v=__ASSET_VERSION__ を外さないこと。
+      実行環境の前段キャッシュが .css / .js を max-age=14400 に上書きするため、
+      no-cache は効かない。URL を変えるしかない（pitfalls 1）。
+      __ASSET_VERSION__ は配信時にコミットハッシュへ置換される。
+      相対パスで書くこと（先頭 / を付けるとトリガーのパスの外に出る）。
+    -->
+    <link rel="stylesheet" href="styles.css?v=__ASSET_VERSION__" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="app-header">
+        <h1>舎人したみちナビ</h1>
+        <p class="lead">行き先までの道と、降りる駅のお知らせ。ライナーが止まっても大丈夫</p>
+      </header>
+
+      <p id="error" class="error" hidden></p>
+
+      <section id="status" class="status" aria-live="polite">
+        <p class="status-headline" id="status-headline">運行状況を確認しています…</p>
+        <p class="status-text" id="status-text"></p>
+        <p class="status-weather" id="status-weather"></p>
+        <p class="status-meta" id="status-meta"></p>
+      </section>
+
+      <nav class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="trip" aria-selected="true">行き先から</button>
+        <button type="button" role="tab" data-tab="alarm" aria-selected="false">降りる駅アラーム</button>
+        <button type="button" role="tab" data-tab="line" aria-selected="false">駅ごと</button>
+      </nav>
+
+      <!-- ===== 行き先から ===== -->
+      <section class="panel" data-pane="trip">
+        <div class="field">
+          <label for="from">出発する駅</label>
+          <div class="row">
+            <select id="from"></select>
+            <button type="button" class="btn small" data-locate>現在地</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="label">行き先</span>
+          <div id="dest-chips" class="chips"></div>
+          <button type="button" id="dest-more" class="link" hidden></button>
+        </div>
+        <div id="trip"></div>
+        <label class="switch"><input type="checkbox" data-demo /> ライナーが止まった想定で見る（訓練）</label>
+      </section>
+
+      <!-- ===== 降りる駅アラーム ===== -->
+      <section class="panel" data-pane="alarm" hidden>
+        <div id="alarm-setup">
+          <p class="hint">乗っている列車を選ぶと、<strong>降りる駅のひとつ手前を出たところ</strong>で音と振動でお知らせします。混んでいてもドアまで移動する時間がとれます。</p>
+          <div class="field two">
+            <div>
+              <label for="al-from">乗る駅</label>
+              <select id="al-from"></select>
+            </div>
+            <div>
+              <label for="al-to">降りる駅</label>
+              <select id="al-to"></select>
+            </div>
+          </div>
+          <button type="button" class="btn small" data-locate>現在地から乗る駅を選ぶ</button>
+          <ul id="runs" class="runs"></ul>
+        </div>
+        <div id="alarm-armed" hidden>
+          <p class="armed-label">アラーム作動中</p>
+          <p class="armed-main" id="armed-main"></p>
+          <p class="armed-count" id="armed-count"></p>
+          <p class="armed-sub" id="armed-sub"></p>
+          <p class="armed-sub" id="armed-gps"></p>
+          <button type="button" id="alarm-test" class="btn small">音を確かめる</button>
+          <button type="button" id="alarm-stop" class="btn danger">アラームを止める</button>
+          <p class="hint">画面はつけたままにしてください（自動で消えないようにしています）。画面を消したり別のアプリに切り替えたりすると、ブラウザの仕組み上お知らせできません。iPhone は振動しないので音量を上げてください。</p>
+        </div>
+      </section>
+
+      <!-- ===== 駅ごと ===== -->
+      <section class="panel" data-pane="line" hidden>
+        <div class="tools">
+          <button type="button" class="btn small" data-locate>現在地から駅を選ぶ</button>
+          <label class="switch"><input type="checkbox" data-demo /> 止まった想定で見る（訓練）</label>
+        </div>
+      </section>
+
+      <section class="panel" data-pane="line" hidden>
+        <h2>駅ごとの逃げ道 <small>今から60分に、乗り換え駅へ行ける便の数</small></h2>
+        <ol id="line" class="line"></ol>
+        <p class="legend">
+          <span class="dot ok"></span>4本以上 <span class="dot few"></span>1〜3本 <span class="dot none"></span>なし
+        </p>
+      </section>
+
+      <section class="panel" id="detail" data-pane="line" hidden>
+        <h2 id="detail-title"></h2>
+        <ul id="options" class="options"></ul>
+        <details id="others-box" class="others" hidden>
+          <summary id="others-summary"></summary>
+          <ul id="others" class="options"></ul>
+        </details>
+      </section>
+
+      <div id="alert" class="alert" role="alertdialog" aria-live="assertive" hidden>
+        <p class="alert-title" id="alert-title"></p>
+        <p class="alert-text" id="alert-text"></p>
+        <p class="alert-text" id="alert-recovery" hidden></p>
+        <button type="button" id="alert-ok" class="btn big"></button>
+      </div>
+
+      <footer class="credits">
+        <p>
+          到着の目安は時刻表どおりに走った場合の時刻です。時刻表は停留所の予定時刻です。運転見合わせ時は道路が混み、臨時便や振替輸送が出ることがあります。現地の案内を優先してください。
+        </p>
+        <p>
+          データ: 公共交通オープンデータセンター（東京都交通局・国際興業バス）／気象庁（アメダス・天気予報）。
+          東京都交通局のデータは CC BY 4.0。風の注意表示は本アプリ独自の目安で、運転規制の基準ではありません。
+        </p>
+        <p id="data-meta"></p>
+      </footer>
+    </main>
+
+    <script src="app.js?v=__ASSET_VERSION__"></script>
+  </body>
+</html>
